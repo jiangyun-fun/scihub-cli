@@ -1,8 +1,8 @@
-scihub.py
+scihub-cli
 [![Python](https://img.shields.io/badge/Python-3%2B-blue.svg)](https://www.python.org)
-=========
+==========
 
-scihub.py is an unofficial API for Sci-Hub. scihub.py can search for papers on Google Scholar and download papers from Sci-Hub. It can be imported independently or used from the command-line.
+scihub-cli is an unofficial CLI for Sci-Hub. It can search for papers on Google Scholar and download papers from Sci-Hub. Usable as a CLI or as a Python library.
 
 If you believe in open access to scientific papers, please donate to Sci-Hub.
 
@@ -20,58 +20,44 @@ Features
 Setup
 -----
 ```bash
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
+pip install .
 ```
 
-### Quick install (shell wrapper)
-
-To use `scihub` as a command from anywhere:
+Or in development mode:
 
 ```bash
-# Make the wrapper executable
-chmod +x scihub.sh
-
-# Symlink to somewhere on your PATH
-ln -s /path/to/sci-hub/scihub.sh ~/.local/bin/scihub
+pip install -e ".[dev]"
 ```
 
 Usage
 -----
 
-### Shell wrapper (quickest)
+### Command-line
 
 ```bash
-# Download by DOI — PDF lands in current directory
-scihub 10.1038/nature12373
+# Download by DOI
+scihub-cli -d 10.1038/nature12373
 
 # Download by URL
-scihub https://www.nature.com/articles/nature12373
+scihub-cli -d https://www.nature.com/articles/nature12373
 
 # Batch download from a file of DOIs (one per line)
-scihub -f dois.txt
+scihub-cli -f dois.txt
 
 # Search Google Scholar
-scihub -s "CRISPR gene editing"
+scihub-cli -s "CRISPR gene editing"
 
 # Search and download top 5 results
-scihub -sd "quantum entanglement" -l 5
+scihub-cli -sd "quantum entanglement" -l 5
 
 # Save to a specific directory
-scihub 10.1038/nature12373 -o ~/papers/
+scihub-cli -d 10.1038/nature12373 -o ~/papers/
 
 # Use a specific mirror (can be repeated)
-scihub 10.1038/nature12373 -m https://sci-hub.ru
-```
+scihub-cli -d 10.1038/nature12373 -m https://sci-hub.ru
 
-### Command-line (without wrapper)
-
-```bash
-source venv/bin/activate
-
-python scihub/scihub.py [-h] [-d (DOI|PMID|URL)] [-f path] [-s query]
-                        [-sd query] [-l N] [-o path] [-v] [-p PROXY] [-m URL]
+# Use via python -m
+python -m scihub_cli -d 10.1038/nature12373
 ```
 
 | Flag | Description |
@@ -91,7 +77,7 @@ python scihub/scihub.py [-h] [-d (DOI|PMID|URL)] [-f path] [-s query]
 #### fetch
 
 ```python
-from scihub import SciHub
+from scihub_cli import SciHub
 
 sh = SciHub()
 
@@ -103,7 +89,7 @@ result = sh.fetch('10.1038/nature12373')
 #### download
 
 ```python
-from scihub import SciHub
+from scihub_cli import SciHub
 
 sh = SciHub()
 
@@ -114,7 +100,7 @@ result = sh.download('10.1038/nature12373', destination='./papers/', path='paper
 #### search
 
 ```python
-from scihub import SciHub
+from scihub_cli import SciHub
 
 sh = SciHub()
 
@@ -129,7 +115,7 @@ for paper in results['papers']:
 #### custom mirrors
 
 ```python
-from scihub import SciHub
+from scihub_cli import SciHub
 
 # use specific mirrors instead of built-in defaults
 sh = SciHub(mirrors=['https://sci-hub.ru', 'https://sci-hub.vg'])
