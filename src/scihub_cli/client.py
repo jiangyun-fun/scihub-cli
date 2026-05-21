@@ -56,6 +56,8 @@ class SciHub:
         self._base_url = self._available_mirrors[0] + "/"
         self._last_download_time = 0.0
 
+        self._last_title: str | None = None
+
         self._client = httpx.Client(
             headers=HEADERS,
             follow_redirects=True,
@@ -177,6 +179,7 @@ class SciHub:
         identifier: str,
         destination: str = "",
         path: str | None = None,
+        title: str | None = None,
     ) -> dict:
         """Download a paper and save to disk. Returns ``{pdf, url, name}`` or ``{err}``."""
         self._rate_limit()
@@ -199,6 +202,10 @@ class SciHub:
             if not data or "err" in data:
                 return data
 
+            # Use provided title or extracted title for filename
+            if title:
+                data["name"] = self._sanitize_filename(title)
+
             if destination:
                 os.makedirs(destination, exist_ok=True)
             save_path = os.path.join(destination, path) if path else os.path.join(destination, data["name"])
@@ -208,7 +215,8 @@ class SciHub:
         return {"err": f"Failed after {_MAX_RETRIES} attempts: {last_exc}"}
 
     def fetch(self, identifier: str) -> dict:
-        """Fetch paper content (not saved to disk). Returns ``{pdf, url, name}`` or ``{err}``."""
+        """Fetch paper content (not saved to disk). Returns ``{pdf, url, name, title}`` or ``{err}``."""
+        self._last_title = None
         try:
             url = self._get_direct_url(identifier)
             if not url:
@@ -231,7 +239,7 @@ class SciHub:
             return {
                 "pdf": res.content,
                 "url": str(res.url),
-                "name": self._generate_name(res),
+                "name": self._generate_name(res, title=self._last_title),
             }
 
         except (CaptchaNeedException, PaperNotFoundError, MirrorExhaustedError):
@@ -256,9 +264,13 @@ class SciHub:
 
         # Some mirrors return the PDF directly
         if "application/pdf" in res.headers.get("content-type", ""):
+            self._last_title = None
             return str(res.url)
 
         soup = BeautifulSoup(res.content, "html.parser")
+
+        # Extract paper title for filename
+        self._last_title = self._extract_title(soup)
 
         # 1. iframe (sci-hub.vg style)
         iframe = soup.find("iframe")
@@ -319,12 +331,53 @@ class SciHub:
         return "doi"
 
     @staticmethod
+    def _extract_title(soup: BeautifulSoup) -> str | None:
+        """Try to extract paper title from a Sci-Hub page."""
+        cite = soup.find("cite")
+        if cite:
+            text = cite.get_text(strip=True)
+            # Strip trailing DOI patterns
+            text = re.sub(r"\s+10\.\d{4,}/\S+$", "", text)
+            text = re.sub(r"\s+\d{7,}$", "", text)
+            return text.strip() or None
+        title_tag = soup.find("title")
+        if title_tag:
+            text = title_tag.get_text(strip=True)
+            # Format: "Sci-Hub | title | DOI" or "Sci-Hub | title"
+            if " | " in text:
+                parts = text.split(" | ")
+                # Take the middle part (title), skip "Sci-Hub" prefix and DOI suffix
+                for part in parts[1:]:
+                    stripped = part.strip()
+                    # Skip if it looks like a DOI
+                    if stripped.startswith("10.") and "/" in stripped:
+                        continue
+                    if stripped:
+                        return stripped
+            return text if text else None
+        return None
+
+    @staticmethod
+    def _sanitize_filename(title: str) -> str:
+        """Convert a paper title to a safe filename with underscores."""
+        name = re.sub(r'[\\/:*?"<>|]', "", title)
+        name = re.sub(r"[\s]+", "_", name)
+        name = name.strip("_. ")
+        if len(name) > 120:
+            name = name[:120]
+        if not name.endswith(".pdf"):
+            name += ".pdf"
+        return name
+
+    @staticmethod
     def _save(data: bytes, path: str) -> None:
         with open(path, "wb") as f:
             f.write(data)
 
     @staticmethod
-    def _generate_name(res: httpx.Response) -> str:
+    def _generate_name(res: httpx.Response, title: str | None = None) -> str:
+        if title:
+            return SciHub._sanitize_filename(title)
         name = str(res.url).split("/")[-1]
         name = re.sub(r"#.*$", "", name)
         name = re.sub(r"\?.*$", "", name)

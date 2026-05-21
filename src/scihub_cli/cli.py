@@ -115,7 +115,7 @@ def main(
             logger.info("Found %d results, downloading...", len(results["papers"]))
             for i, paper in enumerate(results["papers"], 1):
                 logger.info("[%d/%d] %s", i, len(results["papers"]), paper["name"])
-                result = sh.download(paper["url"], output)
+                result = sh.download(paper["url"], output, title=paper["name"])
                 if not result or "err" in result:
                     console.print(f"[red]  Failed:[/red] {result.get('err', 'Unknown error') if result else 'No result'}")
                 else:

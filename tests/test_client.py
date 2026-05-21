@@ -195,3 +195,52 @@ class TestDownload:
             assert saved.read_bytes().startswith(b"%PDF-")
         finally:
             sh.close()
+
+
+class TestTitleNaming:
+    def test_sanitize_filename(self) -> None:
+        from scihub_cli.client import SciHub
+
+        assert SciHub._sanitize_filename(
+            "Classification and review of free PCR primer design software"
+        ) == "Classification_and_review_of_free_PCR_primer_design_software.pdf"
+
+    def test_sanitize_filename_strips_special_chars(self) -> None:
+        from scihub_cli.client import SciHub
+
+        assert SciHub._sanitize_filename('A "great" paper: part 2') == "A_great_paper_part_2.pdf"
+
+    def test_download_with_title(self, tmp_path) -> None:
+        sh = SciHub.__new__(SciHub)
+        sh._mirrors = ["https://sci-hub.test"]
+        sh._available_mirrors = ["https://sci-hub.test"]
+        sh._base_url = "https://sci-hub.test/"
+        sh._last_download_time = 0.0
+
+        routes = {
+            "https://sci-hub.test/10.1234/test": httpx.Response(
+                200,
+                text='<html><body><iframe src="//cdn.example.com/paper.pdf"></iframe></body></html>',
+            ),
+            "https://cdn.example.com/paper.pdf": httpx.Response(
+                200,
+                content=b"%PDF-1.4 fake content here",
+                headers={"content-type": "application/pdf"},
+            ),
+        }
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return routes.get(str(request.url), httpx.Response(404))
+
+        sh._client = httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True)
+        try:
+            result = sh.download(
+                "10.1234/test",
+                destination=str(tmp_path),
+                title="Classification and review of free PCR primer design software",
+            )
+            assert result["name"] == "Classification_and_review_of_free_PCR_primer_design_software.pdf"
+            saved = tmp_path / result["name"]
+            assert saved.exists()
+        finally:
+            sh.close()
